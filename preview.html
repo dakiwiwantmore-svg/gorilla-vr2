@@ -1,0 +1,183 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini Gorilla VR</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    #title {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font: bold 20px Arial;
+      z-index: 2;
+    }
+  </style>
+</head>
+<body>
+<div id="title">MINI GORILLA VR 🦍</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { VRButton } from "three/addons/webxr/VRButton.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 15, 65);
+
+const camera = new THREE.PerspectiveCamera(
+  75, innerWidth / innerHeight, 0.1, 100
+);
+
+const player = new THREE.Group();
+scene.add(player);
+player.add(camera);
+camera.position.y = 1.6;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType("local-floor");
+document.body.appendChild(renderer.domElement);
+
+document.body.appendChild(
+  VRButton.createButton(renderer, {
+    optionalFeatures: ["local-floor"]
+  })
+);
+
+// Lighting
+scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 2));
+
+const sunlight = new THREE.DirectionalLight(0xffffff, 2);
+sunlight.position.set(5, 10, 5);
+scene.add(sunlight);
+
+// Materials
+const grass = new THREE.MeshStandardMaterial({color: 0x258b35});
+const wood = new THREE.MeshStandardMaterial({color: 0x80502c});
+const leaves = new THREE.MeshStandardMaterial({color: 0x14752a});
+const purple = new THREE.MeshStandardMaterial({color: 0x8539d1});
+
+// Ground
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(100, 100),
+  grass
+);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+// Platforms
+const platforms = [];
+
+function platform(x,y,z,w,h,d) {
+  const p = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    wood
+  );
+  p.position.set(x,y,z);
+  scene.add(p);
+  platforms.push(p);
+}
+
+platform(0,2,-5,4,0.5,4);
+platform(5,1.5,-3,3,0.5,3);
+platform(-5,1,-4,3,0.5,3);
+platform(0,3,-10,5,0.5,3);
+
+// Trees
+function tree(x,z) {
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3,0.5,4,8),
+    wood
+  );
+  trunk.position.set(x,2,z);
+  scene.add(trunk);
+
+  const top = new THREE.Mesh(
+    new THREE.SphereGeometry(2,8,8),
+    leaves
+  );
+  top.position.set(x,4.5,z);
+  scene.add(top);
+}
+
+for(let i=0;i<20;i++){
+  const a=i*2.4;
+  tree(Math.sin(a)*15,Math.cos(a)*15);
+}
+
+// VR hands
+const controllers = [];
+const previous = [null,null];
+
+for(let i=0;i<2;i++){
+  const controller=renderer.xr.getController(i);
+  scene.add(controller);
+
+  const hand=new THREE.Mesh(
+    new THREE.SphereGeometry(0.14,16,16),
+    purple
+  );
+  controller.add(hand);
+  controllers.push(controller);
+}
+
+// Hand collision detection
+function touching(position){
+  if(position.y < 0.18) return true;
+
+  for(const p of platforms){
+    const box = new THREE.Box3().setFromObject(p);
+    if(box.distanceToPoint(position) < 0.16)
+      return true;
+  }
+  return false;
+}
+
+// Movement
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.04);
+
+  for(let i=0;i<2;i++){
+    const hand=controllers[i];
+    const pos=new THREE.Vector3();
+    hand.getWorldPosition(pos);
+
+    if(previous[i] && touching(pos)){
+      const movement=pos.clone().sub(previous[i]);
+
+      player.position.x -= movement.x * 1.5;
+      player.position.z -= movement.z * 1.5;
+    }
+
+    previous[i]=pos.clone();
+  }
+
+  renderer.render(scene,camera);
+});
+
+// Resize
+window.addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
